@@ -1,1 +1,27 @@
-# que-planta-es
+# ¿Qué planta es?
+
+App para sacarle una foto a una planta y saber cuál es, cómo cuidarla, si es tóxica y si está sana.
+
+## Conectar la IA (una sola vez)
+
+1. **Clave de la IA.** Entrá a https://aistudio.google.com/apikey con tu cuenta de Google, creá una clave y copiala. No la pegues en ningún archivo de este repositorio: es público.
+2. **Secretos.** En https://supabase.com/dashboard abrí el proyecto `gulaagxuttempjupbfli` → *Edge Functions* → *Secrets* y agregá:
+   - `GEMINI_API_KEY`: la clave del paso 1.
+   - `CODIGO_FAMILIA`: tres o cuatro palabras fáciles para tu abuela y difíciles de adivinar para otros.
+3. **Función.** En *Edge Functions* creá una función nueva desde el editor, con el nombre exacto `plantas`. Borrá el ejemplo, pegá todo `servidor/plantas.ts` y publicala.
+4. **Permiso.** En los ajustes de la función, apagá la verificación de JWT (*Verify JWT*). La función controla el código familiar por su cuenta.
+
+Los nombres de los botones pueden variar un poco si Supabase cambia su página.
+
+## Instalarla en el celular
+
+- **Android (Chrome):** menú ⋮ → *Agregar a pantalla principal*.
+- **iPhone (Safari):** *Compartir* → *Agregar a inicio*.
+
+Abrila desde el ícono y poné ahí el código familiar.
+
+## Detalles
+
+- Las plantas guardadas quedan solo en ese celular. Las fotos se mandan a la IA de Google para identificarlas.
+- Para cambiar de modelo, agregá el secreto `GEMINI_MODELOS` con uno o más nombres separados por coma.
+- Si algo falla, los registros (*Logs*) de la función en Supabase dicen por qué.
