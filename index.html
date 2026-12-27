@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>¿Qué planta es?</title>
+<title>Mi Planta</title>
 <meta name="description" content="Sacale una foto a una planta y conocé su nombre y sus cuidados.">
-<meta name="theme-color" content="#164032">
+<meta name="theme-color" content="#0f4a30">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Plantas">
+<meta name="apple-mobile-web-app-title" content="Mi Planta">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-180.png">
@@ -15,6 +15,10 @@
 </head>
 <body>
 <main id="app" tabindex="-1"></main>
+<nav id="barra" aria-label="Secciones" hidden>
+<a href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Inicio</a>
+<a href="#/mias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9m0 3C6 15 4 11 4 6c6 0 8 4 8 9zm0-4c0-5 3-8 8-8 0 5-3 8-8 8z"/></svg>Mis plantas</a>
+</nav>
 <input id="camara" type="file" accept="image/*" capture="environment" hidden>
 <input id="galeria" type="file" accept="image/*" hidden>
 <noscript>Esta app necesita JavaScript.</noscript>

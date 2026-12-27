@@ -3,6 +3,7 @@ import { SERVIDOR } from './config.js';
 const app = document.getElementById('app');
 const camara = document.getElementById('camara');
 const galeria = document.getElementById('galeria');
+const barra = document.getElementById('barra');
 const ICONO_CAMARA = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M6 15h8l4-6h12l4 6h8v24H6z"/><path d="M24 35V25m0 4c-5 0-7-3-7-7 5 0 7 3 7 7zm0-3c0-4 2-6 6-6 0 4-2 6-6 6z"/></svg>';
 
 /* ---------- utilidades ---------- */
@@ -16,11 +17,27 @@ const boton = (txt, onclick, className = '') => el('button', { type: 'button', t
 let vista = 0; // cambia con cada pantalla; sirve para descartar respuestas que llegan tarde
 function mostrar(...hijos) {
   vista++;
+  app.className = '';
+  seccion(null);
   callar();
   app.replaceChildren(...hijos.flat().filter(Boolean));
   scrollTo(0, 0);
   app.focus({ preventScroll: true });
 }
+
+// Muestra la barra de abajo y marca dónde está. Con null, la esconde.
+function seccion(ruta) {
+  barra.hidden = ruta === null;
+  for (const a of barra.children) a.getAttribute('href') === ruta ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+}
+// El emoji va aparte para que los lectores de pantalla no lo nombren.
+const emoji = (e) => el('span', { className: 'emoji', textContent: e, ariaHidden: 'true' });
+const botonFoto = (txt) => {
+  const b = boton('', sacarFoto, 'principal con-icono');
+  b.innerHTML = ICONO_CAMARA;
+  b.append(txt);
+  return b;
+};
 
 function ir(ruta) {
   if (location.hash === ruta) navegar();
@@ -75,14 +92,14 @@ const explicar = (e) => (e instanceof Aviso ? e.message : (console.error(e), 'Al
 let botonVoz = null;
 function callar() {
   window.speechSynthesis?.cancel();
-  if (botonVoz) botonVoz.textContent = 'Escuchar';
+  if (botonVoz) botonVoz.textContent = '🔊 Escuchar';
   botonVoz = null;
 }
 function leer(b, texto) {
   if (botonVoz === b) return callar();
   callar();
   botonVoz = b;
-  b.textContent = 'Parar de leer';
+  b.textContent = '⏹️ Parar de leer';
   const voces = speechSynthesis.getVoices();
   const voz = ['es-AR', 'es-US', 'es-MX', 'es'].map((l) => voces.find((v) => v.lang.replace('_', '-').startsWith(l))).find(Boolean);
   // Frase por frase: algunos celulares cortan los textos largos.
@@ -98,7 +115,7 @@ function leer(b, texto) {
 }
 const botonLeer = (texto) => {
   if (!('speechSynthesis' in window)) return null;
-  const b = boton('Escuchar', () => leer(b, texto()));
+  const b = boton('🔊 Escuchar', () => leer(b, texto()));
   return b;
 };
 
@@ -200,17 +217,32 @@ function pantallaCodigo(aviso = '') {
       entrar.disabled = false;
     }
   };
-  mostrar(el('div', { className: 'inicio' }, el('h1', { textContent: '¿Qué planta es?' }), el('p', { textContent: 'Escribí el código que te pasó tu familia. Se pide una sola vez.' }), form));
+  mostrar(el('div', { className: 'inicio' }, el('h1', { textContent: 'Mi Planta' }), el('p', { textContent: 'Escribí el código que te pasó tu familia. Se pide una sola vez.' }), form));
 }
 
-function pantallaInicio() {
-  const foto = boton('', sacarFoto, 'principal foto-grande');
-  foto.innerHTML = ICONO_CAMARA + '<span>Sacar una foto</span>';
-  mostrar(el('div', { className: 'inicio' },
-    el('h1', { textContent: '¿Qué planta es?' }),
-    el('p', { textContent: 'Acercate a las hojas o a la flor, con buena luz.' }),
-    foto,
-    el('div', { className: 'par' }, boton('Elegir una foto', () => galeria.click()), boton('Mis plantas', () => ir('#/mias')))));
+async function pantallaInicio() {
+  const recientes = el('div', { className: 'recientes' });
+  mostrar(
+    el('section', { className: 'portada' },
+      el('h1', { textContent: 'Mi Planta' }),
+      el('p', { textContent: 'Sacale una foto y te cuento cuál es y cómo cuidarla.' }),
+      el('img', { src: 'planta.svg', alt: '', width: 400, height: 372 }),
+      botonFoto('Escanear planta'),
+      boton('Subir una foto', () => galeria.click(), 'claro')),
+    el('section', { className: 'ultimas' }, el('h2', { textContent: 'Mis plantas' }), recientes),
+  );
+  app.className = 'verde';
+  seccion('#/');
+  const mia = vista;
+  const plantas = await todas().catch(() => []);
+  if (mia !== vista) return;
+  recientes.append(...(plantas.length ? plantas.slice(0, 3).map(tarjeta) : [el('p', { className: 'suave', textContent: 'Las plantas que escanees se guardan acá solas.' })]));
+}
+
+function tarjeta(p) {
+  const b = boton('', () => ir('#/planta/' + p.id), 'tarjeta');
+  b.append(el('img', { src: p.foto, alt: '' }), el('span', { textContent: p.ficha.nombre_comun }));
+  return b;
 }
 
 async function pantallaMias() {
@@ -218,21 +250,21 @@ async function pantallaMias() {
   const plantas = await todas();
   if (mia !== vista) return;
   mostrar(
-    volver(),
-    el('h1', { textContent: 'Mis plantas' }),
+    el('header', {}, el('h1', { textContent: 'Mis plantas' }),
+      plantas.length > 0 && el('p', { className: 'suave', textContent: plantas.length === 1 ? '1 planta guardada' : plantas.length + ' plantas guardadas' })),
     plantas.length
-      ? el('div', { className: 'lista' }, plantas.map((p) => {
-        const b = boton('', () => ir('#/planta/' + p.id), 'ficha');
-        b.append(el('img', { src: p.foto, alt: '' }), el('span', {}, p.ficha.nombre_comun,
-          el('small', { textContent: new Date(p.id).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }) })));
-        return b;
-      }))
-      : el('p', { textContent: 'Todavía no hay ninguna. Cada planta que identifiques se guarda acá sola.' }),
-    boton('Sacar una foto', sacarFoto, 'principal'),
+      ? el('div', { className: 'grilla' }, plantas.map(tarjeta))
+      : el('div', { className: 'vacio' }, el('img', { src: 'planta.svg', alt: '' }), el('p', { textContent: 'Todavía no hay ninguna. Cada planta que escanees se guarda acá sola.' })),
+    botonFoto('Escanear planta'),
+    boton('Subir una foto', () => galeria.click()),
   );
+  seccion('#/mias');
 }
 
 const CUIDADOS = { riego: 'Riego', luz: 'Luz', tierra: 'Tierra y maceta', temperatura: 'Frío y calor', poda: 'Poda', abono: 'Abono' };
+const EMOJIS = { riego: '💧', luz: '☀️', tierra: '🪴', temperatura: '🌡️', poda: '✂️', abono: '🌱' };
+const EMOJI_TOXICA = { segura: '✅', precaucion: '⚠️', toxica: '🚫', desconocida: '❔' };
+const EMOJI_SALUD = { sana: '💚', atencion: '🩹', no_se_ve: '🔍' };
 const CONFIANZA = { alta: 'Estoy bastante segura', media: 'Creo que es esta, pero puede ser otra', baja: 'No estoy segura' };
 const TOXICA = { segura: 'No se conoce como tóxica', precaucion: 'Tené cuidado', toxica: 'Es tóxica', desconocida: 'No sé si es tóxica' };
 const SALUD = { sana: 'Se la ve sana', atencion: 'Necesita atención', no_se_ve: 'No alcanzo a ver si está sana' };
@@ -241,9 +273,9 @@ function pantallaPlanta(planta, nueva = false) {
   const f = planta.ficha;
   const c = f.cuidados ?? {}, tox = f.toxicidad ?? {}, sal = f.salud ?? {};
   const otras = f.otras_posibilidades ?? [];
-  const panel = (titulo, textos, clase = '') => {
+  const panel = (icono, titulo, textos, clase = '') => {
     const llenos = textos.filter(Boolean);
-    return llenos.length ? el('section', { className: 'panel ' + clase }, el('h2', { textContent: titulo }), llenos.map((t) => el('p', { textContent: t }))) : null;
+    return llenos.length ? el('section', { className: 'panel ' + clase }, el('h2', {}, emoji(icono), titulo), llenos.map((t) => el('p', { textContent: t }))) : null;
   };
   const confianza = CONFIANZA[f.confianza] ?? CONFIANZA.baja;
   const paraLeer = () => [
@@ -257,21 +289,24 @@ function pantallaPlanta(planta, nueva = false) {
     nueva ? volver() : volver('Mis plantas', '#/mias'),
     el('img', { className: 'retrato', src: planta.foto, alt: 'Foto de ' + f.nombre_comun }),
     el('header', {}, el('h1', { textContent: f.nombre_comun }), el('p', { className: 'cientifico', lang: 'la', textContent: f.nombre_cientifico })),
+    nueva && el('p', { className: 'guardada', textContent: '✓ Ya está en Mis plantas' }),
     botonLeer(paraLeer),
-    panel(confianza, [otras.length && 'También podría ser: ' + otras.join(', ') + '.', f.confianza !== 'alta' && 'Otra foto más de cerca, de la flor o de la hoja, puede ayudar.', f.resumen], f.confianza === 'alta' ? '' : 'ojo'),
-    panel(SALUD[sal.estado] ?? SALUD.no_se_ve, [sal.detalle, sal.que_hacer], sal.estado === 'atencion' ? 'ojo' : ''),
-    el('section', { className: 'panel' }, el('h2', { textContent: 'Cómo cuidarla' }),
-      el('dl', { className: 'cuidados' }, Object.entries(CUIDADOS).filter(([k]) => c[k]).map(([k, t]) => el('div', {}, el('dt', { textContent: t }), el('dd', { textContent: c[k] }))))),
-    panel(TOXICA[tox.nivel] ?? TOXICA.desconocida, [tox.detalle, 'No la comas ni la uses como remedio por lo que diga esta app: puede equivocarse.'], tox.nivel === 'toxica' ? 'peligro' : tox.nivel === 'segura' ? '' : 'ojo'),
-    panel('Para saber más', [f.origen, f.curiosidad]),
+    panel(f.confianza === 'alta' ? '🌿' : '🤔', confianza, [otras.length && 'También podría ser: ' + otras.join(', ') + '.', f.confianza !== 'alta' && 'Otra foto más de cerca, de la flor o de la hoja, puede ayudar.', f.resumen], f.confianza === 'alta' ? '' : 'ojo'),
+    panel(EMOJI_SALUD[sal.estado] ?? '🔍', SALUD[sal.estado] ?? SALUD.no_se_ve, [sal.detalle, sal.que_hacer], sal.estado === 'atencion' ? 'ojo' : ''),
+    el('section', { className: 'panel' }, el('h2', {}, emoji('🧑‍🌾'), 'Cómo cuidarla'),
+      el('dl', { className: 'cuidados' }, Object.entries(CUIDADOS).filter(([k]) => c[k]).map(([k, t]) => el('div', {}, emoji(EMOJIS[k]), el('dt', { textContent: t }), el('dd', { textContent: c[k] }))))),
+    panel(EMOJI_TOXICA[tox.nivel] ?? '❔', TOXICA[tox.nivel] ?? TOXICA.desconocida, [tox.detalle, 'No la comas ni la uses como remedio por lo que diga esta app: puede equivocarse.'], tox.nivel === 'toxica' ? 'peligro' : tox.nivel === 'segura' ? '' : 'ojo'),
+    panel('🌎', 'De dónde viene', [f.origen]),
+    panel('✨', '¿Sabías que…?', [f.curiosidad]),
     preguntas(planta),
-    boton('Sacar otra foto', sacarFoto, 'principal'),
+    botonFoto('Escanear otra planta'),
     boton('Borrar esta planta', async () => {
       if (!confirm('¿Borrar esta planta de Mis plantas?')) return;
       await borrar(planta.id);
       ir('#/mias');
-    }),
+    }, 'discreto'),
   );
+  seccion(nueva ? '' : '#/mias');
 }
 
 function preguntas(planta) {
@@ -281,7 +316,7 @@ function preguntas(planta) {
   const campo = el('input', { type: 'text', id: 'pregunta', maxLength: 500, autocomplete: 'off', placeholder: '¿La puedo tener adentro?', required: true });
   const enviar = el('button', { textContent: 'Preguntar' });
   const nota = el('p', { role: 'status', hidden: true });
-  const form = el('form', {}, el('label', { htmlFor: 'pregunta', textContent: '¿Qué más querés saber?' }), campo, enviar, nota);
+  const form = el('form', {}, el('label', { htmlFor: 'pregunta', textContent: '💬 ¿Qué más querés saber?' }), campo, enviar, nota);
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const pregunta = campo.value.trim();

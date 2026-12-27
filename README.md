@@ -1,4 +1,4 @@
-# ¿Qué planta es?
+# Mi Planta
 
 App para sacarle una foto a una planta y saber cuál es, cómo cuidarla, si es tóxica y si está sana.
 
