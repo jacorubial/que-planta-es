@@ -42,3 +42,5 @@ input[type=text]{width:100%;min-height:3.2rem;padding:.5rem .8rem;border:2px sol
 .espera::after{content:"";display:block;width:35%;height:100%;border-radius:1rem;background:var(--ceibo);animation:pasa 1.4s ease-in-out infinite alternate}
 @keyframes pasa{to{transform:translateX(186%)}}
 @media (prefers-reduced-motion:reduce){.espera::after{animation-duration:6s}}
+details{font-size:.85rem;color:var(--suave)}
+summary{min-height:2.4rem;font-weight:700;cursor:pointer}

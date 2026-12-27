@@ -65,6 +65,7 @@ async function pedir(datos) {
   const cuerpo = await r.json().catch(() => ({}));
   if (r.ok) return cuerpo;
   const e = new Aviso(cuerpo.error || 'No pude conectarme con la IA. Probá más tarde.');
+  e.detalle = cuerpo.detalle;
   e.codigoMalo = r.status === 401;
   throw e;
 }
@@ -162,19 +163,20 @@ async function pantallaBuscando(grande, chica) {
   } catch (e) {
     if (mia !== vista) return;
     if (e.codigoMalo) return pantallaCodigo('Hay que poner el código familiar de nuevo.');
-    pantallaAviso('No pude identificarla', explicar(e), () => pantallaBuscando(grande, chica), chica);
+    pantallaAviso('No pude consultar a la IA', explicar(e), () => pantallaBuscando(grande, chica), chica, e.detalle);
   }
 }
 
 /* ---------- pantallas ---------- */
 const volver = (txt = 'Volver al inicio', ruta = '#/') => boton('‹ ' + txt, () => ir(ruta), 'volver');
 
-function pantallaAviso(titulo, mensaje, reintentar, foto) {
+function pantallaAviso(titulo, mensaje, reintentar, foto, detalle) {
   mostrar(
     volver(),
     foto && el('img', { className: 'retrato', src: foto, alt: 'La foto que sacaste' }),
     el('h1', { textContent: titulo }),
     el('p', { textContent: mensaje, role: 'alert' }),
+    detalle && el('details', {}, el('summary', { textContent: 'Ver el motivo técnico' }), el('p', { textContent: detalle })),
     reintentar && boton('Probar de nuevo', reintentar, 'principal'),
     boton('Sacar otra foto', sacarFoto, reintentar ? '' : 'principal'),
   );

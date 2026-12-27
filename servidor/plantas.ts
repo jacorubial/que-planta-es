@@ -3,24 +3,26 @@
 // Secretos: GEMINI_API_KEY, CODIGO_FAMILIA y (opcional) GEMINI_MODELOS, separados por coma.
 
 const ORIGENES = ["https://jacorubial.github.io", "http://localhost:8080"];
-const MODELOS = "gemini-flash-latest,gemini-flash-lite-latest";
+const MODELOS = ["gemini-flash-latest", "gemini-flash-lite-latest"];
+const API = "https://generativelanguage.googleapis.com/v1beta/";
+const PLAZO = 80_000; // ms en total, sumando todos los intentos
 const MAX_IMAGEN = 4_000_000; // caracteres en base64 (unos 3 MB)
 
-const texto = (description: string) => ({ type: "STRING", description });
-const opciones = (...valores: string[]) => ({ type: "STRING", enum: valores });
+const texto = (description: string) => ({ type: "string", description });
+const opciones = (...valores: string[]) => ({ type: "string", enum: valores });
 const objeto = (properties: Record<string, unknown>) => ({
-  type: "OBJECT",
+  type: "object",
   properties,
   required: Object.keys(properties),
 });
 
 const FICHA = objeto({
-  es_planta: { type: "BOOLEAN" },
+  es_planta: { type: "boolean" },
   mensaje: texto("Si no hay planta o la foto no sirve: qué se ve y cómo sacar una mejor. Si no, vacío."),
   nombre_comun: texto("Nombre más usado en Argentina"),
   nombre_cientifico: texto("Nombre científico"),
   confianza: opciones("alta", "media", "baja"),
-  otras_posibilidades: { type: "ARRAY", items: { type: "STRING" }, description: "Plantas parecidas, hasta 3. Vacío si la confianza es alta." },
+  otras_posibilidades: { type: "array", items: { type: "string" }, description: "Plantas parecidas, hasta 3. Vacío si la confianza es alta." },
   resumen: texto("Qué planta es, en 2 frases"),
   cuidados: objeto({
     riego: texto("Cada cuánto y cuánto, en verano y en invierno"),
@@ -56,43 +58,108 @@ Si la foto no muestra una planta, poné es_planta en false, explicalo en mensaje
 
 class Fallo extends Error {
   estado: number;
-  constructor(estado: number, mensaje: string) {
+  detalle: string;
+  constructor(estado: number, mensaje: string, detalle = "") {
     super(mensaje);
     this.estado = estado;
+    this.detalle = detalle;
   }
 }
 
-async function pedirIA(contents: unknown[], generationConfig: Record<string, unknown>) {
-  const clave = Deno.env.get("GEMINI_API_KEY");
+let elegido = ""; // el último modelo que funcionó, para ir directo la próxima vez
+
+// Le pregunta a Google qué modelos puede usar esta clave. Los "flash" van primero y los más nuevos antes.
+async function modelosDisponibles(clave: string): Promise<string[]> {
+  try {
+    const r = await fetch(API + "models?pageSize=1000", { headers: { "x-goog-api-key": clave }, signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return [];
+    const { models = [] } = await r.json();
+    const puntos = (n: string) => (n.includes("flash") ? 1000 : 0) + parseFloat(n.match(/\d+(\.\d+)?/)?.[0] ?? "0") * 10 - (n.includes("lite") ? 1 : 0) - (n.includes("preview") ? 2 : 0);
+    return models
+      .filter((m: any) => m.supportedGenerationMethods?.includes("generateContent"))
+      .map((m: any) => String(m.name).replace("models/", ""))
+      .filter((n: string) => n.startsWith("gemini") && !/image|banana|tts|audio|live|embedding|robotics|computer|translate|pro\b/.test(n))
+      .sort((a: string, b: string) => puntos(b) - puntos(a));
+  } catch {
+    return [];
+  }
+}
+
+function leerJSON(salida: string) {
+  try {
+    return JSON.parse(salida.slice(salida.indexOf("{"), salida.lastIndexOf("}") + 1));
+  } catch {
+    return null;
+  }
+}
+
+// Con esquema devuelve un objeto; sin esquema, texto.
+async function pedirIA(contents: any[], esquema?: unknown): Promise<any> {
+  const clave = Deno.env.get("GEMINI_API_KEY")?.trim();
   if (!clave) throw new Fallo(500, "Falta poner la clave de la IA en el servidor.");
-  const modelos = (Deno.env.get("GEMINI_MODELOS") || MODELOS).split(",").map((m) => m.trim()).filter(Boolean);
-  let estado = 0;
-  for (const modelo of modelos) {
+  const limite = Date.now() + PLAZO;
+  const fallas: string[] = [];
+  const estados: number[] = [];
+  const probados = new Set<string>();
+
+  const intentar = async (modelo: string, formal: boolean) => {
+    const cuerpo: any = { systemInstruction: { parts: [{ text: PERSONA }] }, contents };
+    if (esquema && formal) cuerpo.generationConfig = { responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: esquema } } };
+    if (esquema && !formal) {
+      const orden = { text: "Respondé solo con un JSON válido que siga este esquema: " + JSON.stringify(esquema) };
+      cuerpo.contents = [...contents.slice(0, -1), { ...contents.at(-1), parts: [...contents.at(-1).parts, orden] }];
+    }
+    const anotar = (estado: number, que: string) => {
+      estados.push(estado);
+      fallas.push(`${modelo}: ${estado || ""} ${que}`.split(clave).join("***").replace(/\s+/g, " ").slice(0, 220));
+      console.error(fallas.at(-1));
+    };
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+      const r = await fetch(`${API}models/${modelo}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": clave },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: PERSONA }] }, contents, generationConfig }),
-        signal: AbortSignal.timeout(45_000),
+        body: JSON.stringify(cuerpo),
+        signal: AbortSignal.timeout(Math.max(1000, Math.min(45_000, limite - Date.now()))),
       });
-      if (r.ok) {
-        const datos = await r.json();
-        const partes = datos.candidates?.[0]?.content?.parts ?? [];
-        const salida = partes.filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
-        if (salida) return salida;
-        console.error(modelo, "respuesta vacía", datos.candidates?.[0]?.finishReason, datos.promptFeedback);
-        continue;
+      const datos = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const mensaje = datos.error?.message ?? "sin explicación";
+        anotar(r.status, mensaje);
+        if (r.status === 401 || /API key/i.test(mensaje)) {
+          throw new Fallo(502, "Google no acepta la clave de la IA. Hay que revisar GEMINI_API_KEY en el servidor.", fallas.at(-1));
+        }
+        return { estado: r.status };
       }
-      estado = r.status;
-      console.error(modelo, r.status, (await r.text()).slice(0, 500));
-      if (estado === 401 || estado === 403) break; // la clave está mal: otro modelo no lo arregla
+      const salida = (datos.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
+      const valor = esquema ? leerJSON(salida) : salida;
+      if (valor) return { estado: 200, valor };
+      anotar(0, "respuesta vacía o cortada " + (datos.candidates?.[0]?.finishReason ?? datos.promptFeedback?.blockReason ?? ""));
     } catch (e) {
-      console.error(modelo, String(e));
+      if (e instanceof Fallo) throw e;
+      anotar(0, String(e));
     }
-  }
-  if (estado === 429) throw new Fallo(429, "Ya se usaron todas las consultas gratis por ahora. Probá más tarde.");
-  if (estado === 400 || estado === 401 || estado === 403) throw new Fallo(502, "La IA rechazó el pedido. Hay que revisar la clave en el servidor.");
-  throw new Fallo(502, "La IA no respondió. Probá de nuevo en un ratito.");
+    return { estado: 0 };
+  };
+
+  const probar = async (modelos: string[]) => {
+    for (const modelo of modelos) {
+      if (probados.has(modelo) || probados.size >= 10 || Date.now() > limite) continue;
+      probados.add(modelo);
+      let r = await intentar(modelo, true);
+      if (r.estado === 400 && esquema) r = await intentar(modelo, false); // quizás no acepta el formato: se lo pedimos con palabras
+      if (r.valor) {
+        elegido = modelo;
+        return r.valor;
+      }
+    }
+  };
+
+  const propios = (Deno.env.get("GEMINI_MODELOS") ?? "").split(",").map((m) => m.trim());
+  const valor = (await probar([...propios, elegido, ...MODELOS].filter(Boolean))) ?? (await probar(await modelosDisponibles(clave)));
+  if (valor) return valor;
+  const detalle = fallas.join(" | ").slice(0, 1200);
+  if (estados.includes(429)) throw new Fallo(429, "Google dice que no quedan consultas gratis por ahora.", detalle);
+  throw new Fallo(502, "La IA no pudo contestar.", detalle);
 }
 
 async function atender(d: any) {
@@ -101,15 +168,10 @@ async function atender(d: any) {
   if (d.modo === "identificar") {
     if (typeof d.imagen !== "string" || !d.imagen) throw new Fallo(400, "No llegó la foto.");
     if (d.imagen.length > MAX_IMAGEN) throw new Fallo(413, "La foto es demasiado grande.");
-    const salida = await pedirIA(
+    return await pedirIA(
       [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: d.imagen } }, { text: PEDIDO }] }],
-      { temperature: 0.2, responseMimeType: "application/json", responseSchema: FICHA },
+      FICHA,
     );
-    try {
-      return JSON.parse(salida);
-    } catch {
-      throw new Fallo(502, "La respuesta llegó cortada. Probá de nuevo.");
-    }
   }
 
   if (d.modo === "preguntar") {
@@ -123,7 +185,6 @@ async function atender(d: any) {
     const respuesta = await pedirIA(
       [{ role: "user", parts: [{ text: contexto }] }, { role: "model", parts: [{ text: "Dale, preguntame." }] },
         ...antes, { role: "user", parts: [{ text: corta(d.pregunta, 500) }] }],
-      { temperature: 0.4 },
     );
     return { respuesta };
   }
@@ -152,6 +213,6 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     const fallo = e instanceof Fallo ? e : new Fallo(500, "Algo salió mal en el servidor.");
     if (!(e instanceof Fallo)) console.error(e);
-    return new Response(JSON.stringify({ error: fallo.message }), { status: fallo.estado, headers: cabeceras });
+    return new Response(JSON.stringify({ error: fallo.message, detalle: fallo.detalle }), { status: fallo.estado, headers: cabeceras });
   }
 });
