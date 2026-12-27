@@ -8,7 +8,7 @@ App para sacarle una foto a una planta y saber cuál es, cómo cuidarla, si es t
 2. **Secretos.** En https://supabase.com/dashboard abrí el proyecto `gulaagxuttempjupbfli` → *Edge Functions* → *Secrets* y agregá:
    - `GEMINI_API_KEY`: la clave del paso 1.
    - `CODIGO_FAMILIA`: tres o cuatro palabras fáciles para tu abuela y difíciles de adivinar para otros.
-3. **Función.** En *Edge Functions* creá una función nueva desde el editor, con el nombre exacto `plantas`. Borrá el ejemplo, pegá todo `servidor/plantas.ts` y publicala.
+3. **Función.** En *Edge Functions* creá una función nueva desde el editor, borrá el ejemplo, pegá todo `servidor/plantas.ts` y publicala. Copiá su URL en `config.js` (hoy termina en `smart-handler`, aunque el nombre visible sea `plantas`).
 4. **Permiso.** En los ajustes de la función, apagá la verificación de JWT (*Verify JWT*). La función controla el código familiar por su cuenta.
 
 Los nombres de los botones pueden variar un poco si Supabase cambia su página.
