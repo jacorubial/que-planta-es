@@ -69,7 +69,8 @@ const todas = async () => (await guardado('readonly', (s) => s.getAll())).sort((
 
 /* ---------- servidor ---------- */
 class Aviso extends Error {}
-async function pedir(datos, espera = 100000) {
+// A veces un pedido queda colgado y al repetirlo sale enseguida: a los 35 segundos se intenta de nuevo, una sola vez.
+async function pedir(datos, espera = 35000) {
   let r;
   try {
     r = await fetch(SERVIDOR, {
@@ -78,7 +79,8 @@ async function pedir(datos, espera = 100000) {
       body: JSON.stringify({ codigo: localStorage.getItem('codigo') ?? '', ...datos }),
       signal: AbortSignal.timeout?.(espera),
     });
-  } catch {
+  } catch (e) {
+    if (e.name === 'TimeoutError' && espera === 35000) return pedir(datos, 95000);
     throw new Aviso(navigator.onLine ? 'No pude conectarme. Probá de nuevo en un ratito.' : 'No hay internet. Conectate y probá de nuevo.');
   }
   const cuerpo = await r.json().catch(() => ({}));
@@ -305,6 +307,8 @@ function pantallaCodigo(aviso = '') {
   mostrar(el('div', { className: 'inicio' }, el('h1', { textContent: 'Mi Planta' }), el('p', { textContent: 'Escribí el código que te pasó tu familia. Se pide una sola vez.' }), form));
 }
 
+const firma = () => el('footer', { className: 'firma' }, el('img', { src: 'firma.png', alt: 'Jaco design', width: 720, height: 334 }));
+
 const esSemilla = (p) => p.tipo === 'semilla';
 const SECCIONES = {
   planta: { ruta: '#/mias', titulo: 'Mis plantas', una: 'planta', escanear: 'Escanear planta' },
@@ -321,6 +325,7 @@ async function pantallaInicio() {
       el('div', { className: 'par' }, botonFoto('Escanear planta', 'planta'), botonFoto('Escanear semilla', 'semilla')),
       boton('Subir una foto', pantallaSubir, 'claro')),
     el('section', { className: 'ultimas' }, el('h2', { textContent: 'Lo último que escaneaste' }), recientes),
+    firma(),
   );
   app.className = 'verde';
   seccion('#/');
@@ -349,6 +354,7 @@ async function pantallaMias(tipo) {
       : el('div', { className: 'vacio' }, el('img', { src: 'planta.svg', alt: '' }), el('p', { textContent: `Todavía no hay ninguna. Cada ${s.una} que escanees se guarda acá sola.` })),
     botonFoto(s.escanear, tipo),
     boton('Subir una foto', () => pedirFoto(galeria, tipo)),
+    firma(),
   );
   seccion(s.ruta);
 }

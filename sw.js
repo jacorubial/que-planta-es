@@ -1,6 +1,6 @@
 // Primero internet; si no hay, lo último guardado. Así "Mis plantas" abre sin conexión.
-const CAJA = 'que-planta-es-4';
-const ARCHIVOS = ['./', 'estilo.css', 'app.js', 'config.js', 'planta.svg', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png',
+const CAJA = 'que-planta-es-5';
+const ARCHIVOS = ['./', 'estilo.css', 'app.js', 'config.js', 'planta.svg', 'firma.png', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png',
   'fuentes/atkinson-hyperlegible-latin-400-normal.woff2', 'fuentes/atkinson-hyperlegible-latin-700-normal.woff2'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CAJA).then((c) => c.addAll(ARCHIVOS))); });
 // El dominio lo comparten otras apps: solo se borran las cajas de esta.
