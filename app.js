@@ -284,7 +284,7 @@ function pantallaSemilla(b) {
   bandeja = b; // mostrar() la vacía, por eso va después
 }
 
-const firma = () => el('footer', { className: 'firma' }, el('img', { src: 'firma.png', alt: 'Jaco design', width: 720, height: 334 }));
+const firma = () => el('footer', { className: 'firma' }, el('img', { src: 'by-jaco.png', alt: 'By Jaco', width: 720, height: 285 }));
 
 const esSemilla = (p) => p.tipo === 'semilla';
 const SECCIONES = {
