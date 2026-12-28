@@ -1,6 +1,7 @@
 # Mi Planta
 
 App para sacarle una foto a una planta y saber cuál es, cómo cuidarla, si es tóxica y si está sana.
+También identifica semillas: cómo sembrarlas, cuidarlas, cosecharlas y guardarlas. Acepta hasta tres fotos y un dato de quien la encontró.
 
 ## Conectar la IA (una sola vez)
 
