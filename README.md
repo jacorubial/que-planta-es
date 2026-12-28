@@ -8,9 +8,9 @@ También identifica semillas: cómo sembrarlas, cuidarlas, cosecharlas y guardar
 1. **Clave de la IA.** Entrá a https://aistudio.google.com/apikey con tu cuenta de Google, creá una clave y copiala. No la pegues en ningún archivo de este repositorio: es público.
 2. **Secretos.** En https://supabase.com/dashboard abrí el proyecto `gulaagxuttempjupbfli` → *Edge Functions* → *Secrets* y agregá:
    - `GEMINI_API_KEY`: la clave del paso 1.
-   - `CODIGO_FAMILIA`: tres o cuatro palabras fáciles para tu abuela y difíciles de adivinar para otros.
+   - `CODIGO_FAMILIA`: el mismo valor que `CODIGO` en `config.js`. La app lo manda sola, así que cualquiera puede usarla.
 3. **Función.** En *Edge Functions* creá una función nueva desde el editor, borrá el ejemplo, pegá todo `servidor/plantas.ts` y publicala. Copiá su URL en `config.js` (hoy termina en `hyper-service`, aunque el nombre visible sea `plantas`).
-4. **Permiso.** En los ajustes de la función, apagá la verificación de JWT (*Verify JWT*). La función controla el código familiar por su cuenta.
+4. **Permiso.** En los ajustes de la función, apagá la verificación de JWT (*Verify JWT*). La función controla el código por su cuenta.
 
 Los nombres de los botones pueden variar un poco si Supabase cambia su página.
 
@@ -19,7 +19,7 @@ Los nombres de los botones pueden variar un poco si Supabase cambia su página.
 - **Android (Chrome):** menú ⋮ → *Agregar a pantalla principal*.
 - **iPhone (Safari):** *Compartir* → *Agregar a inicio*.
 
-Abrila desde el ícono y poné ahí el código familiar.
+Entra directo, sin contraseña. Todos comparten el mismo límite gratuito de consultas de Google.
 
 ## Detalles
 

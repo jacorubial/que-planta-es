@@ -1,4 +1,4 @@
-import { SERVIDOR } from './config.js';
+import { SERVIDOR, CODIGO } from './config.js?2';
 
 const app = document.getElementById('app');
 const camara = document.getElementById('camara');
@@ -76,7 +76,7 @@ async function pedir(datos, espera = 35000) {
     r = await fetch(SERVIDOR, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ codigo: localStorage.getItem('codigo') ?? '', ...datos }),
+      body: JSON.stringify({ codigo: CODIGO, ...datos }),
       signal: AbortSignal.timeout?.(espera),
     });
   } catch (e) {
@@ -87,7 +87,6 @@ async function pedir(datos, espera = 35000) {
   if (r.ok) return cuerpo;
   const e = new Aviso(cuerpo.error || 'No pude conectarme con la IA. Probá más tarde.');
   e.detalle = cuerpo.detalle;
-  e.codigoMalo = r.status === 401;
   throw e;
 }
 const explicar = (e) => (e instanceof Aviso ? e.message : (console.error(e), 'Algo salió mal. Probá de nuevo.'));
@@ -231,7 +230,6 @@ async function buscar({ tipo, foto, titulo, texto, pedido, otraVez, nada, leer }
     pantallaFicha(cosa, true, seGuardo);
   } catch (e) {
     if (mia !== vista) return;
-    if (e.codigoMalo) return pantallaCodigo('Hay que poner el código familiar de nuevo.');
     pantallaAviso(tipo, 'No pude consultar a la IA', explicar(e), otraVez, foto, e.detalle);
   } finally {
     despierta?.then((d) => d?.release());
@@ -284,27 +282,6 @@ function pantallaSemilla(b) {
     el('div', { className: 'campo' }, el('label', { htmlFor: 'pista', textContent: '¿Sabés algo de esta semilla? (opcional)' }), campo),
   );
   bandeja = b; // mostrar() la vacía, por eso va después
-}
-
-function pantallaCodigo(aviso = '') {
-  const campo = el('input', { type: 'text', id: 'codigo', autocomplete: 'off', autocapitalize: 'none', required: true });
-  const nota = el('p', { role: 'alert', textContent: aviso });
-  const entrar = el('button', { textContent: 'Entrar', className: 'principal' });
-  const form = el('form', {}, el('label', { htmlFor: 'codigo', textContent: 'Código familiar' }), campo, entrar, nota);
-  form.onsubmit = async (ev) => {
-    ev.preventDefault();
-    entrar.disabled = true;
-    nota.textContent = 'Un momento…';
-    try {
-      await pedir({ modo: 'probar', codigo: campo.value });
-      localStorage.setItem('codigo', campo.value);
-      ir('#/');
-    } catch (e) {
-      nota.textContent = explicar(e);
-      entrar.disabled = false;
-    }
-  };
-  mostrar(el('div', { className: 'inicio' }, el('h1', { textContent: 'Mi Planta' }), el('p', { textContent: 'Escribí el código que te pasó tu familia. Se pide una sola vez.' }), form));
 }
 
 const firma = () => el('footer', { className: 'firma' }, el('img', { src: 'firma.png', alt: 'Jaco design', width: 720, height: 334 }));
@@ -519,7 +496,6 @@ function preguntas(planta) {
 
 /* ---------- navegación ---------- */
 async function navegar() {
-  if (!localStorage.getItem('codigo')) return pantallaCodigo();
   const [, donde, id] = location.hash.split('/');
   vista++;
   const mia = vista;
