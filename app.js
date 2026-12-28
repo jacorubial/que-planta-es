@@ -183,22 +183,30 @@ const datosDe = (foto) => foto.grande.split(',')[1];
 
 function buscarPlanta(foto) {
   buscar({
-    tipo: 'planta', foto: foto.chica, titulo: 'Mirando tu planta…', texto: 'Puede tardar unos segundos. No cierres la app.',
+    tipo: 'planta', foto: foto.chica, titulo: 'Mirando tu planta…', texto: 'Puede tardar unos segundos. No cierres la app.', leer: (f) => f.es_planta && f,
     pedido: { modo: 'identificar', imagen: datosDe(foto) }, otraVez: () => buscarPlanta(foto),
     nada: ['No encontré una planta', 'Acercate a las hojas o a la flor y sacá otra foto con buena luz.'],
   });
 }
 
+const probable = (n) => (n >= 75 ? 'alta' : n >= 45 ? 'media' : 'baja');
+
+// Pone una candidata como la elegida. La guía se borra porque es de otra planta.
+function elegirCandidata(ficha, c) {
+  const { observacion, estado, candidatas } = ficha;
+  return { es_semilla: true, observacion, estado, candidatas, nombre_comun: c.nombre_comun, nombre_cientifico: c.nombre_cientifico, confianza: probable(c.probabilidad), por_que: c.por_que };
+}
+
 function buscarSemilla(b) {
   buscar({
-    tipo: 'semilla', foto: b.fotos[0].chica, titulo: 'Estudiando tu semilla…',
-    texto: 'Muchas semillas se parecen, así que me tomo mi tiempo. Puede tardar hasta dos minutos. Dejá la app abierta.',
-    pedido: { modo: 'semilla', imagenes: b.fotos.map(datosDe), pista: b.pista }, otraVez: () => pantallaSemilla(b),
+    tipo: 'semilla', foto: b.fotos[0].chica, titulo: 'Mirando tu semilla…', texto: 'Puede tardar unos segundos. No cierres la app.',
+    pedido: { modo: 'reconocer', imagenes: b.fotos.map(datosDe), pista: b.pista }, otraVez: () => pantallaSemilla(b),
+    leer: (r) => r.candidatas?.length > 0 && elegirCandidata(r, r.candidatas[0]),
     nada: ['No encontré una semilla', 'Poné la semilla sobre un papel blanco y sacá otra foto bien de cerca.'],
   });
 }
 
-async function buscar({ tipo, foto, titulo, texto, pedido, otraVez, nada }) {
+async function buscar({ tipo, foto, titulo, texto, pedido, otraVez, nada, leer }) {
   mostrar(
     el('img', { className: 'retrato', src: foto, alt: 'La foto que sacaste' }),
     el('h1', { textContent: titulo }),
@@ -210,13 +218,13 @@ async function buscar({ tipo, foto, titulo, texto, pedido, otraVez, nada }) {
   // Que la pantalla no se apague mientras espera.
   const despierta = navigator.wakeLock?.request('screen').catch(() => null);
   try {
-    const ficha = await pedir(pedido, tipo === 'semilla' ? 150000 : 100000);
-    const encontrada = ficha['es_' + tipo];
+    const respuesta = await pedir(pedido);
+    const ficha = leer(respuesta);
     const cosa = { id: Date.now(), tipo, foto, ficha, charla: [] };
     if (pedido.pista) cosa.pista = pedido.pista;
-    const seGuardo = encontrada && await guardar(cosa).then(() => true, (e) => console.error(e));
+    const seGuardo = ficha && await guardar(cosa).then(() => true, (e) => console.error(e));
     if (mia !== vista) return;
-    if (!encontrada) return pantallaAviso(tipo, nada[0], ficha.mensaje || nada[1], null, foto);
+    if (!ficha) return pantallaAviso(tipo, nada[0], respuesta.mensaje || nada[1], null, foto);
     history.replaceState(null, '', '#/planta/' + cosa.id);
     pantallaFicha(cosa, true, seGuardo);
   } catch (e) {
@@ -266,12 +274,12 @@ function pantallaSemilla(b) {
     volver(),
     el('h1', { textContent: 'Tu semilla' }),
     el('div', { className: 'grilla tres' }, b.fotos.map((f, i) => el('figure', {}, el('img', { src: f.chica, alt: 'Foto ' + (i + 1) }), boton('Quitar', () => quitar(i), 'discreto')))),
+    boton('Identificar semilla', () => buscarSemilla(b), 'principal grande'),
     faltan > 0 && el('section', { className: 'panel' },
-      el('h2', {}, emoji('📸'), 'Más fotos, más acierto'),
+      el('h2', {}, emoji('📸'), 'Si querés, sumá otra foto'),
       el('p', { textContent: 'Ayuda mucho ver la semilla del otro lado, al lado de una moneda, o el fruto o la vaina de donde salió.' }),
       el('div', { className: 'par' }, boton('Sacar otra', () => pedirFoto(camara, 'semilla')), boton('Subir otra', () => pedirFoto(galeria, 'semilla')))),
-    el('div', { className: 'campo' }, el('label', { htmlFor: 'pista', textContent: '¿Sabés algo de esta semilla? (si no, dejalo vacío)' }), campo),
-    boton('Identificar semilla', () => buscarSemilla(b), 'principal grande'),
+    el('div', { className: 'campo' }, el('label', { htmlFor: 'pista', textContent: '¿Sabés algo de esta semilla? (opcional)' }), campo),
   );
   bandeja = b; // mostrar() la vacía, por eso va después
 }
@@ -368,6 +376,7 @@ function seccionesDe(f, tipo) {
   const confianza = parrafos([segura ? '🌿' : '🤔', CONFIANZA[f.confianza] ?? CONFIANZA.baja, segura ? '' : 'ojo'],
     otras.length && 'También podría ser: ' + otras.map((o) => o.replace(/\.\s*$/, '')).join('; ') + '.',
     !segura && (semilla ? 'Una foto del fruto o la vaina, o contarme de dónde salió, puede ayudar.' : 'Otra foto más de cerca, de la flor o de la hoja, puede ayudar.'),
+    f.por_que,
     f.resumen);
   const tox = parrafos(nivel(TOXICA, f.toxicidad?.nivel, 'desconocida'), f.toxicidad?.detalle, 'No la comas ni la uses como remedio por lo que diga esta app: puede equivocarse.');
   const final = [tox, parrafos(['🌎', 'De dónde viene'], f.origen), parrafos(['✨', '¿Sabías que…?'], f.curiosidad)];
@@ -380,12 +389,12 @@ function seccionesDe(f, tipo) {
       lista('🧑‍🌾', 'Cómo cuidar la planta', CUIDADOS, f.cuidados),
       lista('🧺', 'Cómo sacar semillas', COSECHA, f.cosecha),
       lista('🫙', 'Cómo guardarlas', GUARDADO, f.guardado),
-      ...final]
+      ...(f.siembra ? final : [])]
     : [confianza,
       parrafos(nivel(SALUD, f.salud?.estado, 'no_se_ve'), f.salud?.detalle, f.salud?.que_hacer),
       lista('🧑‍🌾', 'Cómo cuidarla', CUIDADOS, f.cuidados),
       ...final];
-  return todas.filter((s) => s.textos?.length || s.items?.length);
+  return todas.filter(Boolean).filter((s) => s.textos?.length || s.items?.length);
 }
 
 function dibujar(s) {
@@ -399,9 +408,17 @@ function pantallaFicha(cosa, nueva = false, seGuardo = true) {
   const f = cosa.ficha;
   const tipo = esSemilla(cosa) ? 'semilla' : 'planta';
   const s = SECCIONES[tipo];
-  const partes = seccionesDe(f, tipo);
-  const paraLeer = () => [f.nombre_comun, ...partes.flatMap((p) => [p.titulo, ...(p.textos ?? p.items.map(([, n, t]) => `${n}: ${t}`))])]
+  const paraLeer = () => [f.nombre_comun, ...seccionesDe(cosa.ficha, tipo).flatMap((p) => [p.titulo, ...(p.textos ?? p.items.map(([, n, t]) => `${n}: ${t}`))])]
     .map((t) => t.replace(/[.\s]+$/, '')).join('.\n') + '.';
+
+  // La guía de siembra llega aparte: el nombre se ve enseguida.
+  const guia = tipo === 'semilla' && !f.siembra && el('section', { className: 'panel', ariaLive: 'polite' });
+  const cuerpo = el('div', { className: 'cuerpo' });
+  const pintar = () => {
+    const [primera, ...resto] = seccionesDe(cosa.ficha, tipo).map(dibujar);
+    cuerpo.replaceChildren(...[primera, parecidas(cosa), ...resto].filter(Boolean));
+  };
+  pintar();
 
   mostrar(
     nueva ? volver() : volver(s.titulo, s.ruta),
@@ -410,7 +427,8 @@ function pantallaFicha(cosa, nueva = false, seGuardo = true) {
     nueva && el('p', { className: 'guardada', textContent: seGuardo ? '✓ Ya está en ' + s.titulo : 'No se pudo guardar en este celular' }),
     cosa.pista && el('p', { className: 'suave', textContent: 'Tu dato: ' + cosa.pista }),
     botonLeer(paraLeer),
-    ...partes.map(dibujar),
+    cuerpo,
+    guia,
     preguntas(cosa),
     botonFoto(`Escanear otra ${tipo}`, tipo),
     boton(`Borrar esta ${tipo}`, async () => {
@@ -420,6 +438,44 @@ function pantallaFicha(cosa, nueva = false, seGuardo = true) {
     }, 'discreto'),
   );
   seccion(nueva ? '' : s.ruta);
+  if (guia) cargarGuia(cosa, guia, pintar);
+}
+
+async function cargarGuia(cosa, panel, pintar) {
+  const mia = vista;
+  const f = cosa.ficha;
+  panel.replaceChildren(el('h2', {}, emoji('🌱'), 'Escribiendo la guía de siembra…'), el('p', { textContent: 'Cuidados, cosecha y cómo guardarla. Aparece acá en unos segundos.' }), el('div', { className: 'espera' }));
+  try {
+    const guia = await pedir({ modo: 'guia', nombre: `${f.nombre_comun} (${f.nombre_cientifico})` });
+    // Mientras esperaba pudo elegir otra planta, borrarla o hacer una pregunta: se guarda sobre lo último.
+    const actual = await traer(cosa.id).catch(() => null);
+    if (actual && actual.ficha.nombre_comun === f.nombre_comun) await guardar({ ...actual, ficha: { ...actual.ficha, ...guia } }).catch(console.error);
+    if (mia !== vista) return;
+    cosa.ficha = { ...f, ...guia };
+    panel.remove();
+    pintar();
+  } catch (e) {
+    if (mia !== vista) return;
+    panel.replaceChildren(el('h2', {}, emoji('🌱'), 'Falta la guía de siembra'), el('p', { textContent: explicar(e) }),
+      e.detalle ? el('details', {}, el('summary', { textContent: 'Ver el motivo técnico' }), el('p', { textContent: e.detalle })) : '',
+      boton('Probar de nuevo', () => cargarGuia(cosa, panel, pintar)));
+  }
+}
+
+// Otras semillas parecidas: si la primera no es, se toca la correcta y cambia la guía.
+function parecidas(cosa) {
+  const otras = (cosa.ficha.candidatas ?? []).filter((c) => c.nombre_comun !== cosa.ficha.nombre_comun);
+  if (!otras.length) return null;
+  return el('section', { className: 'panel' }, el('h2', {}, emoji('🔄'), '¿No es esa? Puede ser…'), otras.map((c) => {
+    const b = boton('', async () => {
+      cosa.ficha = elegirCandidata(cosa.ficha, c);
+      cosa.charla = [];
+      const seGuardo = await guardar(cosa).then(() => true, () => false);
+      pantallaFicha(cosa, false, seGuardo);
+    }, 'parecida');
+    b.append(el('strong', { textContent: c.nombre_comun }), el('span', { textContent: c.por_que }));
+    return b;
+  }));
 }
 
 function preguntas(planta) {

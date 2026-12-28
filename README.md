@@ -25,4 +25,5 @@ Abrila desde el ícono y poné ahí el código familiar.
 
 - Las plantas guardadas quedan solo en ese celular. Las fotos se mandan a la IA de Google para identificarlas.
 - Para cambiar de modelo, agregá el secreto `GEMINI_MODELOS` con uno o más nombres separados por coma.
+- Las semillas van en dos pedidos: `reconocer` (nombre y parecidas) y `guia` (siembra, cuidados, cosecha y guardado).
 - Si algo falla, los registros (*Logs*) de la función en Supabase dicen por qué.
